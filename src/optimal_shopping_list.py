@@ -25,8 +25,8 @@ the selected supermarkets.
 For the a solution function, parameters are:
   K: vector of supermarkets with product prices
   C: cost of traveling to a supermarket
-  i: current product index
   k: current supermarket
+  visited: integer bitset for actually visited
 """
 
 # problem id: P101
@@ -37,6 +37,9 @@ class OptimalShoppingList:
     def __init__(self):
         self.C: list[int] = []
         self.K: list[list[int]] = []
+        self.taken: list[int]
+
+        # TODO: probably remove
         self.best: int
         self.rest: list[list[int]] = []
 
@@ -47,6 +50,8 @@ class OptimalShoppingList:
             k_iter: map[int] = map(int, k.split())
             self.C.append(next(k_iter))
             self.K.append(list(k_iter))
+
+        # TODO: probably remove
         self.best = cast(int, float("inf"))
 
     def best_solution(self, data: list[str]) -> int:
@@ -88,20 +93,25 @@ class OptimalShoppingList:
     # ------------- Implementations -------------
 
     def naive_recursive(
-        self, K: list[list[int]], C: list[int], i: int = 0, k: int | None = None
+        self,
+        K: list[list[int]],
+        C: list[int],
+        k: int = 0,
+        selected: list[int] | None = None,
     ) -> int:
-        if i >= len(K[0]):
-            return 0
-        best: int = cast(int, float("inf"))
-        for l, v_l in enumerate(K):
-            best = min(
-                best,
-                self.travel_cost(C, k, l)
-                + v_l[i]
-                + self.naive_recursive(K, C, i + 1, l),
-            )
+        if selected is None:  # Root call
+            selected = [cast(int, float("inf")) for _ in range(len(K[0]))]
 
-        return best
+        if k >= len(K):
+            return 0 if not k else sum(selected)
+
+        return min(
+            self.naive_recursive(K, C, k + 1, selected),
+            C[k]
+            + self.naive_recursive(
+                K, C, k + 1, [min(a, b) for a, b in zip(selected, K[k])]
+            ),
+        )
 
     def branching_and_bounding(
         self,
