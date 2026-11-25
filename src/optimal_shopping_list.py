@@ -121,12 +121,6 @@ class OptimalShoppingList:
         cur: list[int] | None = None,
         travel: int = 0,
     ) -> int:
-        """
-        Branch on stores, not on products: store s is either visited (paying
-        C[s] only once) or skipped. Once the set of visited stores is known,
-        every product is just bought at the cheapest of them, so cur[j] keeps
-        the best price of product j among the stores chosen so far
-        """
         if cur is None:  # root call
             self.best = cast(int, float("inf"))
             self.rest = self.cheapest_from(K)
