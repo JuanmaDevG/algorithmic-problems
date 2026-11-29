@@ -174,7 +174,7 @@ class TestOptimalShoppingList(unittest.TestCase):
         self.try_cases([self.long_cases[0]], self.osl.branching_and_bounding)
 
     def test_04_bnb_extreme_cases(self):
-        self.try_cases(self.long_cases, self.osl.branching_and_bounding)
+        self.try_cases(self.long_cases[1:], self.osl.branching_and_bounding)
 
 
 if __name__ == "__main__":

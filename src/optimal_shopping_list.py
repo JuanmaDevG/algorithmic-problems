@@ -36,11 +36,9 @@ class OptimalShoppingList:
     def __init__(self):
         self.C: list[int] = []
         self.K: list[list[int]] = []
-        self.taken: list[int]
-
-        # TODO: probably remove
         self.best: int
         self.rest: list[list[int]] = []
+        self.best_chosen: list[int]
 
     def fill(self, data: list[str]):
         self.C.clear()
@@ -59,7 +57,7 @@ class OptimalShoppingList:
 
     def best_solution_klist(self, data: list[str]) -> list[int]:
         self.fill(data)
-        return []  # TODO: implement naive_recursive_klist and bounded later
+        return self.branching_and_bounding_klist(self.K, self.C)
 
     def travel_cost(self, C: list[int], current: int | None, next: int) -> int:
         return C[next] if current != next else 0
@@ -161,6 +159,45 @@ class OptimalShoppingList:
             pass
 
         return best
+
+    def branching_and_bounding_klist(
+        self,
+        K: list[list[int]],
+        C: list[int],
+        s: int = 0,
+        cur: list[int] | None = None,
+        travel: int = 0,
+        chosen: list[int] | None = None,
+    ) -> list[int]:
+        root = cur is None
+        if cur is None or chosen is None:  # root call
+            self.best = cast(int, float("inf"))
+            self.rest = self.cheapest_from(K)
+            self.best_chosen = []
+            cur = [cast(int, float("inf"))] * len(K[0])
+            chosen = []
+
+        if self.optimistic_bound(cur, self.rest[s], travel) < self.best:
+            pessimistic = self.pessimistic_bound(cur, travel)
+            if pessimistic < self.best:
+                self.best = pessimistic
+                self.best_chosen = chosen[:]
+            if s < len(K):
+                # Visit store s
+                with_s = [min(a, b) for a, b in zip(cur, K[s])]
+                chosen.append(s)
+                _ = self.branching_and_bounding_klist(
+                    K, C, s + 1, with_s, travel + C[s], chosen
+                )
+                _ = chosen.pop()
+                # Skip store s
+                _ = self.branching_and_bounding_klist(K, C, s + 1, cur, travel, chosen)
+
+        if not root:
+            return []
+        return [
+            min(self.best_chosen, key=lambda k: K[k][j]) + 1 for j in range(len(K[0]))
+        ]
 
     def naive_recursive_klist(self) -> list[int]:
         return []
