@@ -25,7 +25,6 @@ the selected supermarkets.
 For the a solution function, parameters are:
   K: vector of supermarkets with product prices
   C: cost of traveling to a supermarket
-  i: current product index
   k: current supermarket
 """
 
@@ -37,7 +36,11 @@ class OptimalShoppingList:
     def __init__(self):
         self.C: list[int] = []
         self.K: list[list[int]] = []
+        self.taken: list[int]
+
+        # TODO: probably remove
         self.best: int
+        self.rest: list[list[int]] = []
 
     def fill(self, data: list[str]):
         self.C.clear()
@@ -46,6 +49,8 @@ class OptimalShoppingList:
             k_iter: map[int] = map(int, k.split())
             self.C.append(next(k_iter))
             self.K.append(list(k_iter))
+
+        # TODO: probably remove
         self.best = cast(int, float("inf"))
 
     def best_solution(self, data: list[str]) -> int:
@@ -59,84 +64,78 @@ class OptimalShoppingList:
     def travel_cost(self, C: list[int], current: int | None, next: int) -> int:
         return C[next] if current != next else 0
 
-    def optimistic_bound(self, K: list[list[int]], i: int) -> int:
+    def cheapest_from(self, K: list[list[int]]) -> list[list[int]]:
         """
-        Assume the travel cost does not exist and take the minimum
+        rest[s][j] = cheapest price of product j among stores s..len(K)-1,
+        rest[len(K)] is all inf because there are no stores left to choose
         """
-        res = 0
-        for j in range(i, len(K[0])):
-            best_price = cast(int, float("inf"))
-            for k in K:
-                best_price = min(best_price, k[j])
-            res += best_price
-        return res
+        inf = cast(int, float("inf"))
+        rest: list[list[int]] = [[inf] * len(K[0]) for _ in range(len(K) + 1)]
+        for s in range(len(K) - 1, -1, -1):
+            rest[s] = [min(a, b) for a, b in zip(rest[s + 1], K[s])]
+        return rest
 
-    def pessimistic_bound(
-        self, K: list[list[int]], C: list[int], k: int | None, i: int
-    ) -> int:
+    def optimistic_bound(self, cur: list[int], rest: list[int], travel: int) -> int:
         """
-        Get the local minimum without branching, reaches suboptimal
-        but feasible solution because computes current path minimum,
-        not global minimum
+        Pretend every undecided store can be visited for free: each product
+        costs its cheapest price among the chosen and the undecided stores
         """
-        best = 0
-        cur = 0
-        for prod in range(i, len(K[0])):
-            lprod_best: int = cast(int, float("inf"))
-            for l in range(len(K)):
-                cur = K[l][prod] + self.travel_cost(C, k, l)
-                if cur < lprod_best:
-                    lprod_best = cur
-                    k = l
-            best += lprod_best
-        return best
+        return travel + sum(min(a, b) for a, b in zip(cur, rest))
+
+    def pessimistic_bound(self, cur: list[int], travel: int) -> int:
+        """
+        Feasible solution: stop choosing stores and buy every product at the
+        cheapest of the stores already chosen (inf if none chosen yet)
+        """
+        return travel + sum(cur)
 
     # ------------- Implementations -------------
 
     def naive_recursive(
-        self, K: list[list[int]], C: list[int], i: int = 0, k: int | None = None
+        self,
+        K: list[list[int]],
+        C: list[int],
+        k: int = 0,
+        selected: list[int] | None = None,
     ) -> int:
-        """
-        Naive recursive implementation based on product indices,
-        which is the most inefficient due to supermarket travel
-        duplication. May change later...
-        """
-        if i >= len(K[0]):
-            return 0
-        best: int = cast(int, float("inf"))
-        for l, v_l in enumerate(K):
-            best = min(
-                best,
-                self.travel_cost(C, k, l)
-                + v_l[i]
-                + self.naive_recursive(K, C, i + 1, l),
-            )
+        if selected is None:  # Root call
+            selected = [cast(int, float("inf")) for _ in range(len(K[0]))]
 
-        return best
+        if k >= len(K):
+            return 0 if not k else sum(selected)
+
+        return min(
+            self.naive_recursive(K, C, k + 1, selected),
+            C[k]
+            + self.naive_recursive(
+                K, C, k + 1, [min(a, b) for a, b in zip(selected, K[k])]
+            ),
+        )
 
     def branching_and_bounding(
         self,
         K: list[list[int]],
         C: list[int],
-        i: int = 0,
-        k: int | None = None,
-        accum: int = 0,
+        s: int = 0,
+        cur: list[int] | None = None,
+        travel: int = 0,
     ) -> int:
-        if i >= len(K[0]):
-            self.best = min(self.best, accum)
-            return accum
+        if cur is None:  # root call
+            self.best = cast(int, float("inf"))
+            self.rest = self.cheapest_from(K)
+            cur = [cast(int, float("inf"))] * len(K[0])
 
-        ob = accum + self.optimistic_bound(K, i)
-        if self.best <= ob:
-            return cast(int, float("inf"))
-        pb = accum + self.pessimistic_bound(K, C, k, i)
-        if ob == pb:
-            self.best = min(self.best, ob)
+        if self.optimistic_bound(cur, self.rest[s], travel) >= self.best:
+            return self.best
+        self.best = min(self.best, self.pessimistic_bound(cur, travel))
+        if s == len(K):
             return self.best
 
-        for l, v_l in enumerate(K):
-            expected = v_l[i] + self.travel_cost(C, k, l)
-            _ = self.branching_and_bounding(K, C, i + 1, l, accum + expected)
+        # Visit store s
+        with_s = [min(a, b) for a, b in zip(cur, K[s])]
+        _ = self.branching_and_bounding(K, C, s + 1, with_s, travel + C[s])
+        # Skip store s
+        _ = self.branching_and_bounding(K, C, s + 1, cur, travel)
 
         return self.best
 
